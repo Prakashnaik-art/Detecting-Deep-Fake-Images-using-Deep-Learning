@@ -9,4 +9,4 @@ scikit-learn
 matplotlib
 tqdm
 realitydefender
-reportlab==5.2.0
+reportlab==5.2.0Flask
