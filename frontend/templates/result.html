@@ -36,6 +36,7 @@
         }
 
         /* Original image and Grad-CAM heatmap */
+
         .explanation-heading {
             margin-top: 30px;
             font-size: 20px;
@@ -96,6 +97,7 @@
         }
 
         /* Prediction panel */
+
         .prediction-section {
             margin-top: 28px;
             padding: 22px;
@@ -154,6 +156,7 @@
         }
 
         /* Navigation buttons */
+
         .result-actions {
             display: flex;
             flex-wrap: wrap;
@@ -183,7 +186,43 @@
             background: #f1f5f9;
         }
 
+        /* Download report button */
+
+        .download-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            padding: 14px 22px;
+            border: 1px solid #087f8c;
+            border-radius: 9px;
+            background: #087f8c;
+            color: #ffffff;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s ease,
+                        transform 0.2s ease;
+        }
+
+        .download-button:hover {
+            background: #066773;
+            transform: translateY(-2px);
+        }
+
+        .download-button:active {
+            transform: translateY(0);
+        }
+
+        .download-button svg {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+
         /* Model performance */
+
         .performance-card {
             margin-top: 28px;
             padding: 30px;
@@ -294,7 +333,10 @@
             margin-top: 30px;
         }
 
+        /* Responsive design */
+
         @media (max-width: 700px) {
+
             .result-card {
                 padding: 24px;
             }
@@ -320,126 +362,185 @@
                 padding: 10px 5px;
                 font-size: 11px;
             }
+
+            .result-actions {
+                flex-direction: column;
+            }
+
+            .result-actions a {
+                width: 100%;
+                box-sizing: border-box;
+                text-align: center;
+                justify-content: center;
+            }
         }
 
         @media (max-width: 400px) {
+
             .result-metrics {
                 grid-template-columns: 1fr;
             }
         }
+
     </style>
 </head>
 
 <body>
+
 <main class="page-container">
 
     <!-- Header -->
+
     <header class="site-header">
+
         <a href="{{ url_for('home') }}"
            class="brand"
            style="text-decoration:none;color:white;">
+
             <div class="brand-icon">DG</div>
+
             <div>
                 <h1>DeepGuard</h1>
                 <p>DeepFake Image Detection</p>
             </div>
+
         </a>
+
     </header>
 
     <div class="result-wrapper">
 
         <!-- Image analysis result -->
+
         <section class="result-card">
 
-            <span class="hero-badge">ANALYSIS COMPLETE</span>
+            <span class="hero-badge">
+                ANALYSIS COMPLETE
+            </span>
 
-            <h2 class="result-title">Image Analysis Result</h2>
+            <h2 class="result-title">
+                Image Analysis Result
+            </h2>
 
             <p class="result-description">
-                DeepGuard uses a trained EfficientNet-B0 model to classify
-                images as AUTHENTIC or MANIPULATED and generate a Grad-CAM
-                heatmap showing the image regions that influenced its
-                prediction.
+                DeepGuard uses Reality Defender for the displayed
+                classification and a trained EfficientNet-B0 model
+                to generate a separate Grad-CAM explanation of
+                the local model's prediction.
             </p>
 
             <!-- Original image and heatmap -->
-            <h3 class="explanation-heading">Image Explanation</h3>
+
+            <h3 class="explanation-heading">
+                Image Explanation
+            </h3>
 
             <p class="explanation-description">
-                Compare the original image with the Grad-CAM heatmap to
-                understand which regions influenced DeepGuard's prediction.
-                Warmer colors highlight areas that contributed more strongly
-                to the model's classification. The heatmap provides a visual
-                explanation and does not directly identify manipulated regions.
+                Compare the original image with the Grad-CAM heatmap
+                to understand which regions influenced the local
+                EfficientNet-B0 prediction. Warmer colors highlight
+                areas that contributed more strongly to the model's
+                classification. The heatmap provides a visual
+                explanation and does not directly identify
+                manipulated regions.
             </p>
 
             <div class="image-comparison">
 
+                <!-- Original image -->
+
                 <div class="image-panel">
+
                     <h3>Original Image</h3>
 
                     <div class="image-frame">
+
                         <img
                             src="{{ url_for('uploaded_image', filename=image_filename) }}"
                             alt="Original image analyzed by DeepGuard">
+
                     </div>
 
                     <p class="image-caption">
                         The original uploaded image.
                     </p>
+
                 </div>
 
+                <!-- Grad-CAM heatmap -->
+
                 <div class="image-panel">
+
                     <h3>Grad-CAM Heatmap</h3>
 
                     <div class="image-frame">
+
                         {% if heatmap_filename %}
+
                             <img
                                 src="{{ url_for('uploaded_image', filename=heatmap_filename) }}"
                                 alt="Grad-CAM heatmap generated by EfficientNet-B0">
+
                         {% else %}
-                            <p>Heatmap is not available for this image.</p>
+
+                            <p>
+                                Heatmap is not available for this image.
+                            </p>
+
                         {% endif %}
+
                     </div>
 
                     <p class="image-caption">
                         Heatmap generated by DeepGuard's EfficientNet-B0
-                        model to visualize regions that influenced its
-                        classification.
+                        model to visualize regions that influenced
+                        its classification.
                     </p>
+
                 </div>
 
             </div>
 
             <!-- Prediction display -->
+
             {% set status = prediction | upper | trim %}
 
             {% if status in ["AUTHENTIC", "REAL"] %}
+
                 {% set result_class = "real" %}
+
                 {% set display_status = "AUTHENTIC" %}
+
                 {% set result_message =
                     "DeepGuard classifies this image as AUTHENTIC."
                 %}
 
             {% elif status in ["MANIPULATED", "FAKE", "ARTIFICIAL"] %}
+
                 {% set result_class = "fake" %}
+
                 {% set display_status = "MANIPULATED" %}
+
                 {% set result_message =
                     "DeepGuard classifies this image as MANIPULATED."
                 %}
 
             {% else %}
+
                 {% set result_class = "unknown" %}
+
                 {% set display_status = status %}
+
                 {% set result_message =
                     "The image could not be assigned a recognized classification."
                 %}
+
             {% endif %}
 
             <div class="prediction-section {{ result_class }}">
 
                 <span class="prediction-label">
-                    EFFICIENTNET-B0 PREDICTION
+                    IMAGE CLASSIFICATION RESULT
                 </span>
 
                 <div class="prediction-value">
@@ -450,19 +551,84 @@
                     {{ result_message }}
                 </p>
 
+                <p class="prediction-message">
+
+                    Classification source:
+                    {{ result_provider | default('Reality Defender') }}.
+
+                    {% if local_explanation_label %}
+
+                        Local heatmap target:
+                        {{ local_explanation_label }}.
+
+                    {% endif %}
+
+                </p>
+
+                <p class="prediction-message">
+                    Automated detection results are not definitive
+                    proof of image authenticity or manipulation.
+                </p>
+
             </div>
 
-            <!-- Navigation -->
+            <!-- Navigation and Download Report -->
+
             <div class="result-actions">
+
+                <!-- Download PDF Report -->
+
+                {% if report_token %}
+
+                    <a href="{{ url_for('download_report', token=report_token) }}"
+                       class="download-button"
+                       download="DeepGuard_Analysis_Report.pdf">
+
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                             width="18"
+                             height="18"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2"
+                             stroke-linecap="round"
+                             stroke-linejoin="round"
+                             aria-hidden="true">
+
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+
+                            <polyline points="7 10 12 15 17 10"></polyline>
+
+                            <line x1="12"
+                                  y1="15"
+                                  x2="12"
+                                  y2="3">
+                            </line>
+
+                        </svg>
+
+                        Download Report (PDF)
+
+                    </a>
+
+                {% endif %}
+
+                <!-- Analyze another image -->
 
                 <a href="{{ url_for('detect_page') }}"
                    class="primary-button">
+
                     Analyze Another Image
+
                 </a>
+
+                <!-- Back to home -->
 
                 <a href="{{ url_for('home') }}"
                    class="secondary-button">
+
                     Back to Home
+
                 </a>
 
             </div>
@@ -470,84 +636,127 @@
         </section>
 
         <!-- Model performance -->
+
         <section class="performance-card">
 
-            <span class="performance-label">OUR TRAINED MODEL</span>
+            <span class="performance-label">
+                OUR TRAINED MODEL
+            </span>
 
             <h3 class="performance-title">
                 EfficientNet-B0 Deepfake Classifier
             </h3>
 
             <p class="performance-description">
-                DeepGuard uses a trained EfficientNet-B0 model to classify
-                images as AUTHENTIC or MANIPULATED. The metrics below
-                represent the model's performance on the test dataset.
+                The trained EfficientNet-B0 model classifies images
+                as AUTHENTIC or MANIPULATED. The metrics below
+                represent the local model's performance on the
+                test dataset, not the external detection service.
             </p>
 
             <div class="result-metrics">
 
+                <!-- Accuracy -->
+
                 <div class="result-metric">
+
                     <span>Accuracy</span>
+
                     <strong>91.29%</strong>
+
                 </div>
 
+                <!-- Precision -->
+
                 <div class="result-metric">
+
                     <span>Precision</span>
+
                     <strong>92.27%</strong>
+
                 </div>
 
+                <!-- Recall -->
+
                 <div class="result-metric">
+
                     <span>Recall</span>
+
                     <strong>92.72%</strong>
+
                 </div>
 
+                <!-- F1 Score -->
+
                 <div class="result-metric">
+
                     <span>F1 Score</span>
+
                     <strong>92.49%</strong>
+
                 </div>
 
             </div>
 
             <!-- Confusion matrix -->
-            <h4 class="confusion-heading">Confusion Matrix</h4>
+
+            <h4 class="confusion-heading">
+                Confusion Matrix
+            </h4>
 
             <p class="confusion-description">
-                Counts of actual labels compared with the locally trained
-                model's predictions.
+                Counts of actual labels compared with the
+                locally trained model's predictions.
             </p>
 
             <table class="confusion-table">
 
                 <thead>
+
                     <tr>
+
                         <th>Actual / Predicted</th>
+
                         <th>AUTHENTIC</th>
+
                         <th>MANIPULATED</th>
+
                     </tr>
+
                 </thead>
 
                 <tbody>
+
                     <tr>
+
                         <td>AUTHENTIC</td>
+
                         <td>134</td>
+
                         <td>16</td>
+
                     </tr>
 
                     <tr>
+
                         <td>MANIPULATED</td>
+
                         <td>15</td>
+
                         <td>191</td>
+
                     </tr>
+
                 </tbody>
 
             </table>
 
             <p class="performance-footnote">
-                Test set: 356 images (150 AUTHENTIC and 206 MANIPULATED).
-                Best checkpoint: Epoch 5. These figures describe the
-                trained EfficientNet-B0 model's performance on this
-                particular dataset and may not generalize to other
-                image sources.
+                Test set: 356 images (150 AUTHENTIC and
+                206 MANIPULATED). Best checkpoint: Epoch 5.
+                These figures describe the trained EfficientNet-B0
+                model's performance on this particular dataset
+                and may not generalize to other image sources.
             </p>
 
         </section>
@@ -555,11 +764,16 @@
     </div>
 
     <!-- Footer -->
+
     <footer class="site-footer">
+
         <p>DeepGuard &copy; 2026</p>
+
         <p>Deep Learning Based Image Authentication</p>
+
     </footer>
 
 </main>
+
 </body>
 </html>

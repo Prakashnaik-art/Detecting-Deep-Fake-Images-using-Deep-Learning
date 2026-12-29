@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -13,7 +14,16 @@ from flask import (
     url_for,
     flash,
     send_from_directory,
+    send_file,
+    abort,
 )
+
+from itsdangerous import (
+    URLSafeTimedSerializer,
+    BadSignature,
+    SignatureExpired,
+)
+
 
 # ============================================================
 # PROJECT PATHS
@@ -26,6 +36,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 TEMPLATE_DIR = PROJECT_ROOT / "frontend" / "templates"
 STATIC_DIR = PROJECT_ROOT / "frontend" / "static"
+
 
 # ============================================================
 # IMPORTS
@@ -41,6 +52,7 @@ from backend.api import api
 from backend.external_detector import analyze_image_sync
 from backend.utils import save_uploaded_file
 from backend.model import load_model
+from backend.report_generator import generate_report
 
 
 # ============================================================
@@ -62,6 +74,7 @@ IMAGE_TRANSFORM = transforms.Compose([
 # ============================================================
 
 def create_app():
+
     app = Flask(
         __name__,
         template_folder=str(TEMPLATE_DIR),
@@ -70,9 +83,19 @@ def create_app():
     )
 
     app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
-    app.secret_key = "deepguard-local-development-key"
+
+    app.secret_key = (
+        os.getenv("FLASK_SECRET_KEY")
+        or os.urandom(32)
+    )
 
     app.register_blueprint(api)
+
+    # Secure report token generator.
+    report_serializer = URLSafeTimedSerializer(
+        app.secret_key,
+        salt="deepguard-report",
+    )
 
     # Load the local explanation model once.
     heatmap_model = load_model()
@@ -83,6 +106,7 @@ def create_app():
 
     @app.route("/")
     def home():
+
         return render_template("home.html")
 
     # --------------------------------------------------------
@@ -91,6 +115,7 @@ def create_app():
 
     @app.route("/detect")
     def detect_page():
+
         return render_template("detect.html")
 
     # --------------------------------------------------------
@@ -99,17 +124,23 @@ def create_app():
 
     @app.route("/web-predict", methods=["POST"])
     def web_predict():
+
         image_path = None
 
         try:
+
             if "file" not in request.files:
+
                 flash("Please select an image to analyze.")
+
                 return redirect(url_for("detect_page"))
 
             uploaded_file = request.files["file"]
 
             if not uploaded_file.filename:
+
                 flash("Please select an image to analyze.")
+
                 return redirect(url_for("detect_page"))
 
             extension = uploaded_file.filename.rsplit(".", 1)
@@ -118,34 +149,64 @@ def create_app():
                 len(extension) != 2
                 or extension[1].lower() not in ALLOWED_EXTENSIONS
             ):
-                flash("Please upload a JPG, JPEG, PNG, or WEBP image.")
+
+                flash(
+                    "Please upload a JPG, JPEG, PNG, or WEBP image."
+                )
+
                 return redirect(url_for("detect_page"))
 
-            image_path = Path(save_uploaded_file(uploaded_file))
+            # ------------------------------------------------
+            # SAVE UPLOADED IMAGE
+            # ------------------------------------------------
+
+            image_path = Path(
+                save_uploaded_file(uploaded_file)
+            )
 
             # Validate uploaded image.
+
             image = cv2.imread(str(image_path))
 
             if image is None:
+
                 image_path.unlink(missing_ok=True)
-                flash("The uploaded file is not a valid readable image.")
+
+                flash(
+                    "The uploaded file is not a valid readable image."
+                )
+
                 return redirect(url_for("detect_page"))
 
-            # Reality Defender remains the prediction source.
-            external_result = analyze_image_sync(str(image_path))
+            # ------------------------------------------------
+            # IMAGE CLASSIFICATION
+            # ------------------------------------------------
+
+            external_result = analyze_image_sync(
+                str(image_path)
+            )
+
             status = external_result.get("status")
 
             if not status:
+
                 raise RuntimeError(
                     "Reality Defender did not return a detection status."
                 )
 
-            # Generate a separate local-model explanation.
+            # ------------------------------------------------
+            # LOCAL MODEL EXPLANATION
+            # ------------------------------------------------
+
             with Image.open(image_path) as source:
+
                 image_rgb = source.convert("RGB")
+
                 image_tensor = IMAGE_TRANSFORM(image_rgb)
 
-            local_prediction = heatmap_model.predict(image_tensor)
+            local_prediction = heatmap_model.predict(
+                image_tensor
+            )
 
             heatmap_path = (
                 Path(UPLOAD_DIR)
@@ -159,30 +220,188 @@ def create_app():
                 target_class=local_prediction,
             )
 
-            # Do not pass the numerical Reality Defender score.
+            # ------------------------------------------------
+            # CREATE SECURE REPORT TOKEN
+            # ------------------------------------------------
+
+            report_token = report_serializer.dumps({
+
+                "prediction": str(status),
+
+                "image_filename": image_path.name,
+
+                "heatmap_filename": heatmap_path.name,
+
+            })
+
+            # ------------------------------------------------
+            # DISPLAY RESULT PAGE
+            # ------------------------------------------------
+
             return render_template(
+
                 "result.html",
+
                 prediction=status,
+
                 image_filename=image_path.name,
+
                 heatmap_filename=heatmap_path.name,
+
                 result_provider="Reality Defender",
+
                 local_explanation_label=(
                     "REAL" if local_prediction == 0 else "FAKE"
                 ),
+
+                report_token=report_token,
+
             )
 
         except ValueError as error:
-            app.logger.warning("Image analysis input error: %s", error)
+
+            app.logger.warning(
+                "Image analysis input error: %s",
+                error
+            )
+
             flash(str(error))
+
             return redirect(url_for("detect_page"))
 
         except Exception:
-            app.logger.exception("DeepGuard image analysis failed")
+
+            app.logger.exception(
+                "DeepGuard image analysis failed"
+            )
+
             flash(
                 "Image analysis or heatmap generation failed. "
                 "Please try again."
             )
+
             return redirect(url_for("detect_page"))
+
+    # --------------------------------------------------------
+    # DOWNLOAD PDF REPORT
+    # --------------------------------------------------------
+
+    @app.route("/download-report/<token>", methods=["GET"])
+    def download_report(token):
+
+        try:
+
+            # Validate report token.
+            # Download link is valid for 24 hours.
+
+            report_data = report_serializer.loads(
+                token,
+                max_age=86400,
+            )
+
+        except SignatureExpired:
+
+            abort(
+                410,
+                description=(
+                    "Report link has expired. "
+                    "Please analyze the image again."
+                ),
+            )
+
+        except BadSignature:
+
+            abort(
+                400,
+                description="Invalid report download link.",
+            )
+
+        try:
+
+            prediction = report_data["prediction"]
+
+            image_filename = report_data["image_filename"]
+
+            heatmap_filename = report_data["heatmap_filename"]
+
+            # ------------------------------------------------
+            # LOCATE ORIGINAL IMAGE AND HEATMAP
+            # ------------------------------------------------
+
+            upload_root = Path(UPLOAD_DIR).resolve()
+
+            image_path = (
+                upload_root / image_filename
+            ).resolve()
+
+            heatmap_path = (
+                upload_root / heatmap_filename
+            ).resolve()
+
+            # Prevent access outside the upload directory.
+
+            if (
+                image_path.parent != upload_root
+                or heatmap_path.parent != upload_root
+            ):
+
+                abort(400)
+
+            if not image_path.is_file():
+
+                abort(
+                    404,
+                    description="Original image is no longer available.",
+                )
+
+            # Heatmap is optional in the report.
+
+            if not heatmap_path.is_file():
+
+                heatmap_path = None
+
+            # ------------------------------------------------
+            # GENERATE PDF REPORT
+            # ------------------------------------------------
+
+            pdf_buffer = generate_report(
+
+                image_path=image_path,
+
+                prediction=prediction,
+
+                heatmap_path=heatmap_path,
+
+            )
+
+        except (KeyError, TypeError):
+
+            abort(
+                400,
+                description="Invalid report data.",
+            )
+
+        # ----------------------------------------------------
+        # AUTOMATIC PDF DOWNLOAD
+        # ----------------------------------------------------
+
+        response = send_file(
+
+            pdf_buffer,
+
+            mimetype="application/pdf",
+
+            as_attachment=True,
+
+            download_name="DeepGuard_Analysis_Report.pdf",
+
+            max_age=0,
+
+        )
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return response
 
     # --------------------------------------------------------
     # SERVE UPLOADED IMAGES AND HEATMAPS
@@ -190,10 +409,15 @@ def create_app():
 
     @app.route("/uploads/<path:filename>")
     def uploaded_image(filename):
+
         return send_from_directory(
+
             str(UPLOAD_DIR),
+
             filename,
+
             as_attachment=False,
+
         )
 
     # --------------------------------------------------------
@@ -202,6 +426,7 @@ def create_app():
 
     @app.errorhandler(404)
     def page_not_found(error):
+
         return render_template("home.html"), 404
 
     return app
@@ -219,12 +444,14 @@ app = create_app()
 # ============================================================
 
 if __name__ == "__main__":
+
     print("=" * 60)
     print("DeepGuard Backend")
     print("=" * 60)
     print("Home:       http://127.0.0.1:5000/")
     print("Upload:     http://127.0.0.1:5000/detect")
     print("API health: http://127.0.0.1:5000/api/health")
+    print("PDF Report: Enabled")
     print("=" * 60)
 
     app.run(
